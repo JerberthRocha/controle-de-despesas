@@ -296,7 +296,7 @@ async function openApp(){await ensureSession();await loadAccount();window.__expe
 const passwordDialog=$('cloudPasswordDialog');
 $('cloudPasswordCancel').onclick=()=>passwordDialog.close();
 $('cloudPasswordForm').onsubmit=async e=>{e.preventDefault();const error=$('cloudPasswordError'),password=$('cloudNewPassword').value,confirm=$('cloudConfirmPassword').value,button=$('cloudPasswordSubmit');error.textContent='';if(!/^(?=.{9,}$)(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).*$/u.test(password)){error.textContent='Use pelo menos 9 caracteres, maiúscula, minúscula, número e símbolo.';return}if(password!==confirm){error.textContent='As senhas não coincidem.';return}button.disabled=true;try{await api('/auth/v1/user',{method:'PUT',body:json({password})});passwordDialog.close();await window.__cloudConfirmarAcao('Senha alterada','Sua senha foi atualizada com sucesso.','Entendi')}catch(err){error.textContent='Não foi possível alterar a senha: '+err.message}finally{button.disabled=false}};
-async function signout(){if(window.__cloudPending){await window.__cloudConfirmarAcao('Sincronização pendente','Há alterações que não foram sincronizadas. Não saia antes de resolver o erro de sincronização.','Entendi');return}if(!await window.__cloudConfirmarAcao('Sair','Deseja sair da sua conta?','Sair'))return;try{await request('/auth/v1/logout',{method:'POST'})}catch(e){}setSession(null);location.reload()}
+async function signout(){if(window.__cloudPending){await window.__cloudConfirmarAcao('Sincronização pendente','Há alterações que não foram sincronizadas. Não saia antes de resolver o erro de sincronização.','Entendi');return}if(!await window.__cloudConfirmarAcao('Sair','Deseja realmente sair da sua conta?','Sair'))return;try{await request('/auth/v1/logout',{method:'POST'})}catch(e){}setSession(null);location.reload()}
 async function deleteAccount(){
  if(window.__cloudPending){await window.__cloudConfirmarAcao('Sincronização pendente','Há alterações ainda não sincronizadas. Resolva a sincronização antes de excluir sua conta.','Entendi');return}
  if(!await window.__cloudConfirmarAcao('Excluir minha conta','Esta ação excluirá permanentemente sua conta e todos os seus dados no Supabase, incluindo despesas e categorias. Não será possível desfazer. Faça um backup antes de continuar.','Continuar'))return;
@@ -383,7 +383,7 @@ $('editor').close();
 const choice=await new Promise(resolve=>{
  const modal=document.createElement('dialog');
  modal.setAttribute('aria-label','Aplicar alterações da despesa recorrente');
- modal.innerHTML='<div style="padding:22px;min-width:min(340px,80vw);color:var(--text,#fff)"><h2 style="margin-top:0">Aplicar alterações</h2><p>Como deseja salvar esta despesa recorrente?</p><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="btn primary" data-choice="1">Somente esta despesa</button><button type="button" class="btn" data-choice="2">Todas as recorrências</button><button type="button" class="btn" data-choice="cancel">Cancelar</button></div></div>';
+ modal.innerHTML='<div style="padding:22px;min-width:min(340px,80vw);color:var(--text,#fff)"><h2 style="margin-top:0">Aplicar alterações</h2><p>Como deseja salvar esta despesa recorrente?</p><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="btn primary" data-choice="1">Somente esta despesa</button><button type="button" class="btn" data-choice="2">Esta despesa e as futuras</button><button type="button" class="btn" data-choice="3">Todas as recorrências</button><button type="button" class="btn" data-choice="cancel">Cancelar</button></div></div>';
  document.body.appendChild(modal);
  let finished=false;
  const finish=value=>{if(finished)return;finished=true;modal.close();modal.remove();resolve(value)};
@@ -399,10 +399,25 @@ updated.overrides[editOccurrenceKey]={name:next.name,amount:next.amount,category
 updated.paid[editOccurrenceKey]=$('initialPaid').checked;
 records=records.map(r=>r.id===old.id?updated:r);
 }else if(choice.trim()==='2'){
+// Encerra a série original antes da ocorrência selecionada e cria uma nova série a partir dela.
+const selectedKey=editOccurrenceKey;
+const previous={...old,paid:{...(old.paid||{})},overrides:{...(old.overrides||{})},excluded:[...(old.excluded||[])]};
+previous.endBefore=(!previous.endBefore||selectedKey<previous.endBefore)?selectedKey:previous.endBefore;
+previous.excluded=previous.excluded.filter(key=>key<selectedKey);
+Object.keys(previous.overrides).forEach(key=>{if(key>=selectedKey)delete previous.overrides[key]});
+Object.keys(previous.paid).forEach(key=>{if(key>=selectedKey)delete previous.paid[key]});
+next.id=uid();
+next.overrides={};
+next.excluded=[];
+delete next.endBefore;
+next.paid={[selectedKey]:$('initialPaid').checked};
+records=records.map(r=>r.id===old.id?previous:r);
+records.push(next);
+}else if(choice.trim()==='3'){
 // Modifica toda a série, inclusive ocorrências com ajustes individuais anteriores.
 next.due=old.due.slice(0,8)+next.due.slice(8);next.overrides={};next.excluded=[...(old.excluded||[])];next.endBefore=old.endBefore;next.paid={...(old.paid||{})};next.paid[editOccurrenceKey]=$('initialPaid').checked;
 records=records.map(r=>r.id===old.id?next:r);
-}else{alert('Escolha 1 ou 2. Nenhuma alteração foi salva.');$('editor').showModal();return}
+}else{alert('Escolha uma das opções ou cancele. Nenhuma alteração foi salva.');$('editor').showModal();return}
 }else if(old)records=records.map(r=>r.id===old.id?next:r);else records.push(next);persist();if($('editor').open)$('editor').close();render()};async function confirmarAcao(titulo,mensagem,rotulo='Confirmar'){return new Promise(resolve=>{const modal=document.createElement('dialog');modal.setAttribute('aria-label',titulo);const content=document.createElement('div');content.style.cssText='padding:22px;min-width:min(340px,80vw);color:var(--text,#fff)';const heading=document.createElement('h2');heading.style.marginTop='0';heading.textContent=titulo;const paragraph=document.createElement('p');paragraph.textContent=mensagem;const buttons=document.createElement('div');buttons.style.cssText='display:flex;flex-direction:column;gap:10px';const accept=document.createElement('button');accept.type='button';accept.className='btn primary';accept.textContent=rotulo;const cancel=document.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancelar';buttons.append(accept,cancel);content.append(heading,paragraph,buttons);modal.append(content);document.body.appendChild(modal);let finished=false;const finish=value=>{if(finished)return;finished=true;modal.close();modal.remove();resolve(value)};accept.addEventListener('click',()=>finish(true));cancel.addEventListener('click',()=>finish(false));modal.addEventListener('cancel',event=>{event.preventDefault();finish(false)});modal.showModal()})}window.__cloudConfirmarAcao=confirmarAcao;$('rows').addEventListener('keydown',e=>{const header=e.target.closest('[data-toggle-day]');if(header&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleDay(header.dataset.toggleDay)}});$('rows').addEventListener('click',async e=>{const header=e.target.closest('[data-toggle-day]');if(header){toggleDay(header.dataset.toggleDay);return}const b=e.target.closest('button[data-action]');if(!b)return;const r=records.find(r=>r.id===b.dataset.id);if(!r)return;if(b.dataset.action==='toggle'){const isPaid=!!r.paid?.[b.dataset.key];const question=isPaid?`Confirmar mudança de "${r.name}" de paga para não paga?`:`Confirmar mudança de "${r.name}" de não paga para paga?`;if(!await confirmarAcao('Confirmar pagamento',question,isPaid?'Não paga':'Pagar'))return;r.paid=r.paid||{};r.paid[b.dataset.key]=!isPaid;persist();render()}else if(b.dataset.action==='edit')openEditor(r,b.dataset.key);else if(b.dataset.action==='delete'){
 if(r.frequency==='once'){
 if(!await confirmarAcao('Excluir despesa',`Excluir "${r.name}"?`,'Excluir'))return;
@@ -636,11 +651,11 @@ document.addEventListener('click', function(event) {
 <style>
 #desktopMonthIndicator{display:none}
 @media(min-width:761px){
-  #desktopMonthIndicator{position:fixed;top:16px;left:max(16px,calc((100vw - 1320px) / 4 + 11px - 80px));z-index:29;width:160px;height:80px;box-sizing:border-box;border:1px solid var(--border);border-radius:12px;background:rgba(21,28,39,.94);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease,visibility .25s ease}
+  #desktopMonthIndicator{position:fixed;top:12px;left:12px;z-index:29;width:124px;height:68px;box-sizing:border-box;border:1px solid var(--border);border-radius:11px;background:rgba(21,28,39,.94);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease,visibility .25s ease}
   #desktopMonthIndicator.is-visible{opacity:1;visibility:visible}
-  #desktopMonthIndicator svg{color:var(--muted);flex-shrink:0}
-  #desktopMonthIndicator strong{font-size:18px;line-height:21px}
-  #desktopMonthIndicator span{font-size:14px;line-height:17px;color:var(--muted)}
+  #desktopMonthIndicator svg{width:17px;height:17px;color:var(--muted);flex-shrink:0}
+  #desktopMonthIndicator strong{font-size:15px;line-height:18px}
+  #desktopMonthIndicator span{font-size:12px;line-height:14px;color:var(--muted)}
   body:has(#expenseApp[hidden]) #desktopMonthIndicator,body:has(dialog[open]) #desktopMonthIndicator{display:none}
 }
 </style>
