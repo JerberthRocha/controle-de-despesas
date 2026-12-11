@@ -741,4 +741,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
+
+<style>
+/* Centralização do seletor de mês/ano somente no desktop */
+@media (min-width:761px) {
+  .app > .toolbar {
+    justify-content: center;
+  }
+}
+</style>
+
 </body></html>
