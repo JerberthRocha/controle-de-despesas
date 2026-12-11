@@ -743,11 +743,16 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 </script>
 
 <style>
-/* Centralização do seletor de mês/ano somente no desktop */
-@media (min-width:761px) {
-  .app > .toolbar {
-    justify-content: center;
-  }
+/* Centraliza dinamicamente o seletor de mês/ano em qualquer largura */
+#expenseApp > .toolbar[style*="margin-top:26px"] {
+  display: flex;
+  justify-content: center !important;
+  align-items: center;
+  width: 100%;
+}
+#expenseApp > .toolbar[style*="margin-top:26px"] > .monthnav {
+  margin-inline: auto;
+  justify-content: center;
 }
 </style>
 
