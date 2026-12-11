@@ -672,6 +672,9 @@ document.addEventListener('click', function(event) {
   #desktopMonthIndicator .month-full{display:inline;font-size:18px;font-weight:700;line-height:21px;color:var(--text)}
   #desktopMonthIndicator.is-visible{pointer-events:auto;cursor:pointer}
 }
+@media(min-width:761px){
+  .actions .btn[data-action="toggle"]{min-width:96px}
+}
 </style>
 <script>
 (()=>{
