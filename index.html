@@ -635,6 +635,7 @@ document.addEventListener('click', function(event) {
 </script>
 <style>
 #desktopMonthIndicator{display:none}
+#desktopMonthIndicator .month-full{display:none}
 @media(min-width:761px){
   #desktopMonthIndicator{position:fixed;top:16px;left:max(16px,calc((100vw - 1320px) / 4 + 11px - 80px));z-index:29;width:160px;height:80px;box-sizing:border-box;border:1px solid var(--border);border-radius:12px;background:rgba(21,28,39,.94);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease,visibility .25s ease}
   #desktopMonthIndicator.is-visible{opacity:1;visibility:visible}
@@ -645,6 +646,9 @@ document.addEventListener('click', function(event) {
 }
 @media(min-width:761px) and (max-width:1599px){
   #desktopMonthIndicator{left:50%;transform:translateX(-50%);width:max-content;height:auto;flex-direction:row;gap:8px;padding:5px 14px;border-radius:999px;white-space:nowrap;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  #desktopMonthIndicator strong,#desktopMonthIndicator span{display:none}
+  #desktopMonthIndicator .month-full{display:inline;font-size:18px;font-weight:700;line-height:21px;color:var(--text)}
+  #desktopMonthIndicator.is-visible{pointer-events:auto;cursor:pointer}
 }
 </style>
 <script>
@@ -655,21 +659,46 @@ document.addEventListener('click', function(event) {
   const desktop=window.matchMedia('(min-width:761px)');
   const indicator=document.createElement('div');
   indicator.id='desktopMonthIndicator';
-  indicator.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><strong></strong><span></span>';
+  indicator.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><strong></strong><span></span><b class="month-full"></b>';
   document.body.appendChild(indicator);
-  const month=indicator.querySelector('strong'),year=indicator.querySelector('span');
-  const update=()=>{
-    const parts=label.textContent.trim().match(/^(.+?)\s+de\s+(\d{4})$/i);
-    const m=parts?parts[1]:label.textContent.trim(),y=parts?parts[2]:'';
+  const month=indicator.querySelector('strong'),year=indicator.querySelector('span'),full=indicator.querySelector('.month-full');
+  const pill=window.matchMedia('(min-width:761px) and (max-width:1599px)');
+  let hideTimer,active=false,shown=false;
+  const update=(event)=>{
+    const value=label.textContent.trim();
+    const parts=value.match(/^(.+?)\s+de\s+(\d{4})$/i);
+    const m=parts?parts[1]:value,y=parts?parts[2]:'';
     if(month.textContent!==m)month.textContent=m;
     if(year.textContent!==y)year.textContent=y;
-    const visible=desktop.matches&&!app.hidden&&!document.querySelector('dialog[open],.menu-open')&&nav.getBoundingClientRect().bottom<=0&&!!m;
+    if(full.textContent!==value)full.textContent=value;
+    const eligible=desktop.matches&&!app.hidden&&!document.querySelector('dialog[open],.menu-open')&&nav.getBoundingClientRect().bottom<=0&&!!m;
+    const compact=pill.matches;
+    let visible=eligible;
+    if(compact){
+      if(!eligible){clearTimeout(hideTimer);active=false;shown=false;}
+      else if(!active||event?.type==='scroll'){
+        active=true;shown=true;clearTimeout(hideTimer);
+        hideTimer=setTimeout(()=>{shown=false;update();},3000);
+      }
+      visible=eligible&&shown;
+    }else{clearTimeout(hideTimer);active=false;shown=false;}
     indicator.classList.toggle('is-visible',visible);
     indicator.setAttribute('aria-hidden',String(!visible));
+    if(compact){
+      indicator.setAttribute('role','button');
+      indicator.tabIndex=visible?0:-1;
+      indicator.setAttribute('aria-label',value+' — Voltar ao início da página');
+    }else{
+      indicator.removeAttribute('role');indicator.removeAttribute('tabindex');indicator.removeAttribute('aria-label');
+    }
   };
+  const toTop=()=>{if(pill.matches&&indicator.classList.contains('is-visible'))window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});};
+  indicator.addEventListener('click',toTop);
+  indicator.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toTop();}});
   window.addEventListener('scroll',update,{passive:true});
   window.addEventListener('resize',update,{passive:true});
   desktop.addEventListener('change',update);
+  pill.addEventListener('change',update);
   new MutationObserver(update).observe(label,{childList:true,characterData:true,subtree:true});
   new MutationObserver(update).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','hidden']});
   new ResizeObserver(update).observe(nav);
