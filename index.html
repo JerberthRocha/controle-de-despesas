@@ -643,6 +643,9 @@ document.addEventListener('click', function(event) {
   #desktopMonthIndicator span{font-size:14px;line-height:17px;color:var(--muted)}
   body:has(#expenseApp[hidden]) #desktopMonthIndicator,body:has(dialog[open]) #desktopMonthIndicator{display:none}
 }
+@media(min-width:761px) and (max-width:1599px){
+  #desktopMonthIndicator{left:50%;transform:translateX(-50%);width:max-content;height:auto;flex-direction:row;gap:8px;padding:5px 14px;border-radius:999px;white-space:nowrap;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+}
 </style>
 <script>
 (()=>{
