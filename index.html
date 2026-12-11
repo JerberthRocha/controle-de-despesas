@@ -383,7 +383,7 @@ $('editor').close();
 const choice=await new Promise(resolve=>{
  const modal=document.createElement('dialog');
  modal.setAttribute('aria-label','Aplicar alterações da despesa recorrente');
- modal.innerHTML='<div style="padding:22px;min-width:min(340px,80vw);color:var(--text,#fff)"><h2 style="margin-top:0">Aplicar alterações</h2><p>Como deseja salvar esta despesa recorrente?</p><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="btn primary" data-choice="1">Somente esta despesa</button><button type="button" class="btn" data-choice="2">Todas as recorrências</button><button type="button" class="btn" data-choice="cancel">Cancelar</button></div></div>';
+ modal.innerHTML='<div style="padding:22px;min-width:min(340px,80vw);color:var(--text,#fff)"><h2 style="margin-top:0">Aplicar alterações</h2><p>Como deseja salvar esta despesa recorrente?</p><div style="display:flex;flex-direction:column;gap:10px"><button type="button" class="btn primary" data-choice="1">Somente esta despesa</button><button type="button" class="btn" data-choice="2">Esta despesa e as futuras</button><button type="button" class="btn" data-choice="3">Todas as recorrências</button><button type="button" class="btn" data-choice="cancel">Cancelar</button></div></div>';
  document.body.appendChild(modal);
  let finished=false;
  const finish=value=>{if(finished)return;finished=true;modal.close();modal.remove();resolve(value)};
@@ -399,10 +399,32 @@ updated.overrides[editOccurrenceKey]={name:next.name,amount:next.amount,category
 updated.paid[editOccurrenceKey]=$('initialPaid').checked;
 records=records.map(r=>r.id===old.id?updated:r);
 }else if(choice.trim()==='2'){
+// Esta e as futuras: encerra a série original neste mês e cria uma nova série com os dados editados a partir dele.
+const startKey=old.due.slice(0,7),day=next.due.slice(8);
+if(editOccurrenceKey<=startKey){
+// Primeira ocorrência: não há passado a preservar, então a própria série é substituída.
+next.due=old.due.slice(0,8)+day;next.overrides={};next.excluded=[...(old.excluded||[])];next.endBefore=old.endBefore;next.paid={...(old.paid||{})};next.paid[editOccurrenceKey]=$('initialPaid').checked;
+records=records.map(r=>r.id===old.id?next:r);
+}else{
+const ended={...old,endBefore:(!old.endBefore||editOccurrenceKey<old.endBefore)?editOccurrenceKey:old.endBefore};
+const fresh={...next,id:uid(),overrides:{},endBefore:old.endBefore};
+fresh.paid=Object.fromEntries(Object.entries(old.paid||{}).filter(([k])=>k>=editOccurrenceKey));
+fresh.paid[editOccurrenceKey]=$('initialPaid').checked;
+fresh.excluded=(old.excluded||[]).filter(k=>k>=editOccurrenceKey);
+if(old.frequency==='installments'&&next.frequency==='installments'){
+// Mantém o início original para preservar a numeração das parcelas (ex.: 3/10).
+fresh.due=old.due.slice(0,8)+day;
+const before=[];let [y,m]=startKey.split('-').map(Number);
+while(monthKey(y,m)<editOccurrenceKey){before.push(monthKey(y,m));[y,m]=shiftMonth(y,m,1)}
+fresh.excluded=[...before,...fresh.excluded];
+}else fresh.due=editOccurrenceKey+'-'+day;
+records=records.map(r=>r.id===old.id?ended:r);records.push(fresh);
+}
+}else if(choice.trim()==='3'){
 // Modifica toda a série, inclusive ocorrências com ajustes individuais anteriores.
 next.due=old.due.slice(0,8)+next.due.slice(8);next.overrides={};next.excluded=[...(old.excluded||[])];next.endBefore=old.endBefore;next.paid={...(old.paid||{})};next.paid[editOccurrenceKey]=$('initialPaid').checked;
 records=records.map(r=>r.id===old.id?next:r);
-}else{alert('Escolha 1 ou 2. Nenhuma alteração foi salva.');$('editor').showModal();return}
+}else{alert('Escolha 1, 2 ou 3. Nenhuma alteração foi salva.');$('editor').showModal();return}
 }else if(old)records=records.map(r=>r.id===old.id?next:r);else records.push(next);persist();if($('editor').open)$('editor').close();render()};async function confirmarAcao(titulo,mensagem,rotulo='Confirmar'){return new Promise(resolve=>{const modal=document.createElement('dialog');modal.setAttribute('aria-label',titulo);const content=document.createElement('div');content.style.cssText='padding:22px;min-width:min(340px,80vw);color:var(--text,#fff)';const heading=document.createElement('h2');heading.style.marginTop='0';heading.textContent=titulo;const paragraph=document.createElement('p');paragraph.textContent=mensagem;const buttons=document.createElement('div');buttons.style.cssText='display:flex;flex-direction:column;gap:10px';const accept=document.createElement('button');accept.type='button';accept.className='btn primary';accept.textContent=rotulo;const cancel=document.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancelar';buttons.append(accept,cancel);content.append(heading,paragraph,buttons);modal.append(content);document.body.appendChild(modal);let finished=false;const finish=value=>{if(finished)return;finished=true;modal.close();modal.remove();resolve(value)};accept.addEventListener('click',()=>finish(true));cancel.addEventListener('click',()=>finish(false));modal.addEventListener('cancel',event=>{event.preventDefault();finish(false)});modal.showModal()})}window.__cloudConfirmarAcao=confirmarAcao;$('rows').addEventListener('keydown',e=>{const header=e.target.closest('[data-toggle-day]');if(header&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleDay(header.dataset.toggleDay)}});$('rows').addEventListener('click',async e=>{const header=e.target.closest('[data-toggle-day]');if(header){toggleDay(header.dataset.toggleDay);return}const b=e.target.closest('button[data-action]');if(!b)return;const r=records.find(r=>r.id===b.dataset.id);if(!r)return;if(b.dataset.action==='toggle'){const isPaid=!!r.paid?.[b.dataset.key];const question=isPaid?`Confirmar mudança de "${r.name}" de paga para não paga?`:`Confirmar mudança de "${r.name}" de não paga para paga?`;if(!await confirmarAcao('Confirmar pagamento',question,isPaid?'Não paga':'Pagar'))return;r.paid=r.paid||{};r.paid[b.dataset.key]=!isPaid;persist();render()}else if(b.dataset.action==='edit')openEditor(r,b.dataset.key);else if(b.dataset.action==='delete'){
 if(r.frequency==='once'){
 if(!await confirmarAcao('Excluir despesa',`Excluir "${r.name}"?`,'Excluir'))return;
